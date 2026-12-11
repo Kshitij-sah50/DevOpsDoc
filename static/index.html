@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DevOpsDock | Deployment &amp; Multi-Service Monitoring Platform</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="page-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="4" width="7" height="7" rx="1.5"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+            <path d="M14 17.5h7"></path>
+            <path d="M17.5 14v7"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title-row">
+            <h1 id="app-name">DevOpsDock</h1>
+            <span id="app-version" class="version-pill">v2.0.0</span>
+          </div>
+          <p id="app-tagline" class="tagline">Build. Containerize. Deploy. Monitor.</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="overall-badge" class="status-pill status-checking" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="overall-badge-text">Checking...</span>
+        </span>
+
+        <button id="theme-toggle-btn" type="button" class="btn btn-secondary" title="Toggle Light / Dark theme">
+          Light Mode
+        </button>
+
+        <button id="auto-refresh-btn" type="button" class="btn btn-secondary" aria-pressed="false">
+          Auto: Off
+        </button>
+
+        <div class="export-group">
+          <a href="/api/report?format=json" class="btn btn-secondary" download="devopsdock-report.json">Export JSON</a>
+          <a href="/api/report?format=csv" class="btn btn-secondary" download="devopsdock-health-report.csv">Export CSV</a>
+        </div>
+
+        <button id="refresh-btn" type="button" class="btn btn-primary">
+          <span class="btn-spinner" aria-hidden="true"></span>
+          <span id="refresh-btn-text">Refresh All</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Alert / Feedback Banners -->
+    <div id="alert-banner" class="alert-banner hidden" role="alert">
+      <strong id="alert-title">Attention:</strong>
+      <span id="alert-message">Status update</span>
+    </div>
+
+    <div id="toast-banner" class="toast-banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs-bar" role="tablist" aria-label="Dashboard sections">
+      <button class="tab-btn active" role="tab" aria-selected="true" data-tab="overview">
+        Overview
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="services">
+        Services Monitor <span id="tab-services-badge" class="tab-count">0</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="deployments">
+        Deployments <span id="tab-deployments-badge" class="tab-count">0</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="logs">
+        Alerts &amp; Logs <span id="tab-logs-badge" class="tab-count">0</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="reference">
+        Docker &amp; CI
+      </button>
+    </nav>
+
+    <main class="dashboard-main">
+      <!-- TAB 1: OVERVIEW -->
+      <section id="tab-overview" class="tab-panel active" role="tabpanel">
+        <section class="summary-grid" aria-label="Key metrics summary">
+          <article class="card stat-card">
+            <span class="stat-label">Platform Health</span>
+            <div class="stat-value-row">
+              <strong id="health-status" class="stat-value">--</strong>
+            </div>
+            <p id="health-summary" class="stat-subtext">Waiting for initial check...</p>
+          </article>
+
+          <article class="card stat-card">
+            <span class="stat-label">Monitored Services</span>
+            <div class="stat-value-row">
+              <strong id="services-summary-val" class="stat-value mono">--</strong>
+            </div>
+            <p id="services-summary-sub" class="stat-subtext">Across active containers</p>
+          </article>
+
+          <article class="card stat-card">
+            <span class="stat-label">Uptime &amp; Avg Latency</span>
+            <div class="stat-value-row">
+              <strong id="uptime-pct-val" class="stat-value mono">--%</strong>
+            </div>
+            <p id="latency-text" class="stat-subtext">Avg latency: -- ms</p>
+          </article>
+
+          <article class="card stat-card">
+            <span class="stat-label">Process Uptime</span>
+            <div class="stat-value-row">
+              <strong id="uptime-value" class="stat-value mono">--</strong>
+            </div>
+            <p id="last-checked-sub" class="stat-subtext">Last check: --</p>
+          </article>
+        </section>
+
+        <section class="content-grid">
+          <div class="column-stack">
+            <!-- SVG Latency Chart & Breakdown -->
+            <article class="card panel">
+              <div class="panel-header">
+                <div>
+                  <h2>Response Latency Trend</h2>
+                  <p class="panel-subtitle">Last 20 health probes across monitored services (hover points for details)</p>
+                </div>
+                <span id="latency-range-pill" class="mode-pill">Min -- / Max --</span>
+              </div>
+              <div class="chart-box">
+                <svg id="latency-chart-svg" viewBox="0 0 640 210" preserveAspectRatio="none" role="img" aria-label="Health check response latency chart"></svg>
+                <div id="chart-empty-state" class="chart-empty hidden">Run a health check to populate latency trend.</div>
+              </div>
+              <div class="breakdown-row">
+                <div class="breakdown-bar" id="status-breakdown-bar" aria-label="Status breakdown"></div>
+                <div id="status-breakdown-legend" class="breakdown-legend"></div>
+              </div>
+            </article>
+
+            <!-- Monitored Services Quick Overview -->
+            <article class="card panel">
+              <div class="panel-header">
+                <div>
+                  <h2>Active Services Snapshot</h2>
+                  <p class="panel-subtitle">Live status of core platform and registered endpoints</p>
+                </div>
+                <button type="button" class="btn btn-ghost" data-jump-tab="services">Manage Services</button>
+              </div>
+              <div id="overview-services-grid" class="mini-services-grid"></div>
+            </article>
+
+            <!-- Recent Health Check Log -->
+            <article class="card panel">
+              <div class="panel-header">
+                <div>
+                  <h2>Recent Health Check Log</h2>
+                  <p class="panel-subtitle">SQLite-persisted check history (newest first)</p>
+                </div>
+                <span id="total-checks-text" class="mode-pill">Total: 0</span>
+              </div>
+              <div class="table-wrapper">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Time</th>
+                      <th>Service</th>
+                      <th>Status</th>
+                      <th>Source</th>
+                      <th>Latency</th>
+                    </tr>
+                  </thead>
+                  <tbody id="history-table-body">
+                    <tr>
+                      <td colspan="6" class="table-empty">No checks recorded yet.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+
+          <div class="column-stack">
+            <!-- System Resource Telemetry -->
+            <article class="card panel">
+              <div class="panel-header">
+                <div>
+                  <h2>System &amp; Container Resources</h2>
+                  <p class="panel-subtitle">Live CPU, RAM, and storage telemetry</p>
+                </div>
+                <span id="telemetry-cpu-cores" class="mode-pill">-- Cores</span>
+              </div>
+
+              <div class="telemetry-bars">
+                <div class="metric-meter">
+                  <div class="meter-head">
+                    <span>Memory Usage</span>
+                    <strong id="telemetry-mem-text" class="mono">--</strong>
+                  </div>
+                  <div class="meter-track">
+                    <div id="telemetry-mem-bar" class="meter-fill" style="width: 0%"></div>
+                  </div>
+                  <div id="telemetry-rss-text" class="meter-sub">Process RSS: --</div>
+                </div>
+
+                <div class="metric-meter">
+                  <div class="meter-head">
+                    <span>Disk Usage</span>
+                    <strong id="telemetry-disk-text" class="mono">--</strong>
+                  </div>
+                  <div class="meter-track">
+                    <div id="telemetry-disk-bar" class="meter-fill" style="width: 0%"></div>
+                  </div>
+                  <div id="telemetry-disk-sub" class="meter-sub">Free space: --</div>
+                </div>
+
+                <div class="metric-meter">
+                  <div class="meter-head">
+                    <span>CPU Activity</span>
+                    <strong id="telemetry-cpu-text" class="mono">--</strong>
+                  </div>
+                  <div class="meter-track">
+                    <div id="telemetry-cpu-bar" class="meter-fill" style="width: 0%"></div>
+                  </div>
+                  <div id="telemetry-load-text" class="meter-sub">Load Avg (1m): --</div>
+                </div>
+              </div>
+            </article>
+
+            <!-- Core Component Diagnostics -->
+            <article class="card panel">
+              <div class="panel-header">
+                <div>
+                  <h2>Core Component Checks</h2>
+                  <p class="panel-subtitle">Internal FastAPI, SQLite, and static asset readiness</p>
+                </div>
+                <a href="/api/health" target="_blank" rel="noopener noreferrer" class="endpoint-link">/api/health</a>
+              </div>
+              <ul id="component-checks-list" class="checks-list">
+                <li class="check-empty">Loading diagnostics...</li>
+              </ul>
+            </article>
+
+            <!-- Deployment & Runtime Metadata -->
+            <article class="card panel">
+              <div class="panel-header">
+                <div>
+                  <h2>Runtime Environment</h2>
+                  <p class="panel-subtitle">Container and FastAPI host metadata</p>
+                </div>
+                <span id="runtime-mode-pill" class="mode-pill">--</span>
+              </div>
+              <dl class="meta-list">
+                <div class="meta-row">
+                  <dt>Environment</dt>
+                  <dd id="meta-env" class="mono">--</dd>
+                </div>
+                <div class="meta-row">
+                  <dt>Containerized</dt>
+                  <dd id="meta-containerized" class="mono">--</dd>
+                </div>
+                <div class="meta-row">
+                  <dt>Hostname / Container ID</dt>
+                  <dd id="meta-hostname" class="mono">--</dd>
+                </div>
+                <div class="meta-row">
+                  <dt>Operating System</dt>
+                  <dd id="meta-os" class="mono">--</dd>
+                </div>
+                <div class="meta-row">
+                  <dt>Python / FastAPI</dt>
+                  <dd id="meta-versions" class="mono">--</dd>
+                </div>
+                <div class="meta-row">
+                  <dt>Service Port</dt>
+                  <dd id="meta-port" class="mono">--</dd>
+                </div>
+              </dl>
+            </article>
+          </div>
+        </section>
+      </section>
+
+      <!-- TAB 2: SERVICES MONITOR -->
+      <section id="tab-services" class="tab-panel" role="tabpanel">
+        <div class="two-col-asymmetric">
+          <article class="card panel">
+            <div class="panel-header">
+              <div>
+                <h2>Registered Services &amp; Endpoints</h2>
+                <p class="panel-subtitle">Probe individual containers, local APIs, or external HTTP health checks</p>
+              </div>
+              <button id="check-all-services-btn" type="button" class="btn btn-primary">Check All Now</button>
+            </div>
+
+            <div class="toolbar-row">
+              <input id="service-search-input" type="search" class="input" placeholder="Search by service name, URL, or environment...">
+              <select id="service-status-filter" class="input select-compact" aria-label="Filter services by status">
+                <option value="ALL">All Statuses</option>
+                <option value="healthy">Healthy</option>
+                <option value="degraded">Degraded</option>
+                <option value="offline">Offline</option>
+              </select>
+            </div>
+
+            <div id="services-list-container" class="services-cards-list"></div>
+          </article>
+
+          <article class="card panel">
+            <div class="panel-header">
+              <div>
+                <h2>Register Service to Monitor</h2>
+                <p class="panel-subtitle">Add another HTTP service or microservice container</p>
+              </div>
+              <button id="fill-sample-preset-btn" type="button" class="btn btn-ghost" title="Prefill local sample microservice URL">
+                Sample Preset
+              </button>
+            </div>
+
+            <form id="add-service-form" class="form-stack">
+              <label class="field">
+                <span>Service Name</span>
+                <input id="svc-name" type="text" class="input" required minlength="2" maxlength="64" placeholder="e.g. Auth Microservice">
+              </label>
+
+              <label class="field">
+                <span>Health Endpoint URL</span>
+                <input id="svc-url" type="url" class="input mono" required placeholder="http://sample-service:8001/health">
+              </label>
+
+              <div class="field-row">
+                <label class="field">
+                  <span>Environment</span>
+                  <select id="svc-env" class="input">
+                    <option value="docker">docker</option>
+                    <option value="local">local</option>
+                    <option value="staging">staging</option>
+                    <option value="production">production</option>
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span>Expected HTTP Code</span>
+                  <input id="svc-status" type="number" class="input mono" min="100" max="599" value="200" required>
+                </label>
+              </div>
+
+              <label class="field">
+                <span>Latency Warning Threshold (ms)</span>
+                <input id="svc-warn-ms" type="number" class="input mono" min="10" max="10000" value="250" required>
+              </label>
+
+              <button type="submit" class="btn btn-primary btn-full">Add &amp; Probe Service</button>
+            </form>
+          </article>
+        </div>
+      </section>
+
+      <!-- TAB 3: DEPLOYMENTS -->
+      <section id="tab-deployments" class="tab-panel" role="tabpanel">
+        <div class="two-col-asymmetric">
+          <article class="card panel">
+            <div class="panel-header">
+              <div>
+                <h2>Deployment History &amp; Releases</h2>
+                <p class="panel-subtitle">Audit container releases, image tags, and rollbacks</p>
+              </div>
+            </div>
+            <div class="table-wrapper">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Time</th>
+                    <th>Service</th>
+                    <th>Version</th>
+                    <th>Env</th>
+                    <th>Image Tag</th>
+                    <th>Status</th>
+                    <th>Notes</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="deployments-table-body">
+                  <tr>
+                    <td colspan="9" class="table-empty">No deployments logged yet.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="card panel">
+            <div class="panel-header">
+              <div>
+                <h2>Log New Deployment</h2>
+                <p class="panel-subtitle">Record a container build or release event</p>
+              </div>
+            </div>
+
+            <form id="add-deployment-form" class="form-stack">
+              <label class="field">
+                <span>Service Name</span>
+                <input id="dep-service" type="text" class="input" required minlength="2" maxlength="64" value="DevOpsDock">
+              </label>
+
+              <div class="field-row">
+                <label class="field">
+                  <span>Version</span>
+                  <input id="dep-version" type="text" class="input mono" required placeholder="2.1.0">
+                </label>
+
+                <label class="field">
+                  <span>Environment</span>
+                  <select id="dep-env" class="input">
+                    <option value="docker">docker</option>
+                    <option value="local">local</option>
+                    <option value="staging">staging</option>
+                    <option value="production">production</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="field">
+                <span>Docker Image Tag</span>
+                <input id="dep-image" type="text" class="input mono" required placeholder="devopsdock:2.1.0">
+              </label>
+
+              <div class="field-row">
+                <label class="field">
+                  <span>Commit SHA (Optional)</span>
+                  <input id="dep-commit" type="text" class="input mono" maxlength="40" placeholder="a1b2c3d">
+                </label>
+
+                <label class="field">
+                  <span>Status</span>
+                  <select id="dep-status" class="input">
+                    <option value="deployed">deployed</option>
+                    <option value="in_progress">in_progress</option>
+                    <option value="failed">failed</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="field">
+                <span>Release Notes</span>
+                <textarea id="dep-notes" class="input" rows="3" maxlength="280" placeholder="Summary of changes in this release..."></textarea>
+              </label>
+
+              <button type="submit" class="btn btn-primary btn-full">Record Deployment</button>
+            </form>
+          </article>
+        </div>
+      </section>
+
+      <!-- TAB 4: ALERTS & LOGS -->
+      <section id="tab-logs" class="tab-panel" role="tabpanel">
+        <div class="column-stack">
+          <article class="card panel">
+            <div class="panel-header">
+              <div>
+                <h2>Alert Thresholds &amp; Maintenance</h2>
+                <p class="panel-subtitle">Configure when slow or unreachable services trigger incident alerts</p>
+              </div>
+              <button id="clear-history-btn" type="button" class="btn btn-ghost">Clear Check History</button>
+            </div>
+
+            <form id="settings-form" class="inline-settings-form">
+              <label class="field">
+                <span>Global Latency Warning (ms)</span>
+                <input id="cfg-latency-warn" type="number" class="input mono" min="20" max="10000" step="10" required>
+              </label>
+              <label class="field">
+                <span>HTTP Probe Timeout (sec)</span>
+                <input id="cfg-probe-timeout" type="number" class="input mono" min="0.5" max="15" step="0.5" required>
+              </label>
+              <button type="submit" class="btn btn-primary">Save Thresholds</button>
+            </form>
+          </article>
+
+          <article class="card panel">
+            <div class="panel-header">
+              <div>
+                <h2>Incident Alerts &amp; Activity Feed</h2>
+                <p class="panel-subtitle">Automatic offline/slow alerts, recoveries, service edits, and deployments</p>
+              </div>
+              <div class="filter-pills" id="log-level-filters">
+                <button type="button" class="btn btn-ghost active" data-level="ALL">ALL</button>
+                <button type="button" class="btn btn-ghost" data-level="INFO">INFO</button>
+                <button type="button" class="btn btn-ghost" data-level="WARN">WARN</button>
+                <button type="button" class="btn btn-ghost" data-level="ERROR">ERROR</button>
+              </div>
+            </div>
+
+            <div class="table-wrapper">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Level</th>
+                    <th>Category</th>
+                    <th>Service</th>
+                    <th>Message</th>
+                  </tr>
+                </thead>
+                <tbody id="logs-table-body">
+                  <tr>
+                    <td colspan="5" class="table-empty">No activity logs yet.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- TAB 5: DOCKER & CI REFERENCE -->
+      <section id="tab-reference" class="tab-panel" role="tabpanel">
+        <div class="content-grid">
+          <article class="card panel">
+            <div class="panel-header">
+              <div>
+                <h2>DevOpsDock Pipeline Architecture</h2>
+                <p class="panel-subtitle">Multi-container Docker Compose &amp; GitHub Actions CI/CD workflow</p>
+              </div>
+            </div>
+
+            <div class="pipeline-steps">
+              <div class="pipeline-step">
+                <span class="step-num">1</span>
+                <div>
+                  <strong>Build &amp; Test</strong>
+                  <span>FastAPI + Pytest</span>
+                </div>
+              </div>
+              <div class="pipeline-step">
+                <span class="step-num">2</span>
+                <div>
+                  <strong>Containerize</strong>
+                  <span>2 Non-Root Dockerfiles</span>
+                </div>
+              </div>
+              <div class="pipeline-step">
+                <span class="step-num">3</span>
+                <div>
+                  <strong>Deploy</strong>
+                  <span>Compose + SQLite Volume</span>
+                </div>
+              </div>
+              <div class="pipeline-step">
+                <span class="step-num">4</span>
+                <div>
+                  <strong>Monitor</strong>
+                  <span>Multi-App Probes &amp; Alerts</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="demo-callout">
+              <h3>Live Fault &amp; Latency Alert Demo</h3>
+              <p>With Docker Compose running, trigger simulated high latency or downtime on the companion <strong>OrderFlow Microservice</strong> (port 8001) and watch DevOpsDock record alerts:</p>
+              <div class="commands-block">
+                <div class="command-item">
+                  <span>Simulate slow response (triggers Degraded + WARN alert)</span>
+                  <div class="cmd-row">
+                    <code>curl -X POST "http://localhost:8001/simulate?healthy=true&amp;delay_ms=450"</code>
+                    <button type="button" class="btn btn-ghost copy-btn" data-copy='curl -X POST "http://localhost:8001/simulate?healthy=true&delay_ms=450"'>Copy</button>
+                  </div>
+                </div>
+                <div class="command-item">
+                  <span>Simulate service outage (triggers Offline + ERROR alert)</span>
+                  <div class="cmd-row">
+                    <code>curl -X POST "http://localhost:8001/simulate?healthy=false&amp;delay_ms=0"</code>
+                    <button type="button" class="btn btn-ghost copy-btn" data-copy='curl -X POST "http://localhost:8001/simulate?healthy=false&delay_ms=0"'>Copy</button>
+                  </div>
+                </div>
+                <div class="command-item">
+                  <span>Restore healthy state (triggers Recovery INFO log)</span>
+                  <div class="cmd-row">
+                    <code>curl -X POST "http://localhost:8001/simulate?healthy=true&amp;delay_ms=0"</code>
+                    <button type="button" class="btn btn-ghost copy-btn" data-copy='curl -X POST "http://localhost:8001/simulate?healthy=true&delay_ms=0"'>Copy</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="card panel">
+            <div class="panel-header">
+              <div>
+                <h2>Docker Compose Quick Commands</h2>
+                <p class="panel-subtitle">Click Copy to run these in your terminal</p>
+              </div>
+            </div>
+
+            <div class="commands-block">
+              <div class="command-item">
+                <span>Build and start DevOpsDock + OrderFlow Microservice</span>
+                <div class="cmd-row">
+                  <code>docker compose up -d --build</code>
+                  <button type="button" class="btn btn-ghost copy-btn" data-copy="docker compose up -d --build">Copy</button>
+                </div>
+              </div>
+              <div class="command-item">
+                <span>Inspect running containers and health checks</span>
+                <div class="cmd-row">
+                  <code>docker compose ps</code>
+                  <button type="button" class="btn btn-ghost copy-btn" data-copy="docker compose ps">Copy</button>
+                </div>
+              </div>
+              <div class="command-item">
+                <span>Stream live logs from all containers</span>
+                <div class="cmd-row">
+                  <code>docker compose logs -f</code>
+                  <button type="button" class="btn btn-ghost copy-btn" data-copy="docker compose logs -f">Copy</button>
+                </div>
+              </div>
+              <div class="command-item">
+                <span>Stop only sample-service to test container outage detection</span>
+                <div class="cmd-row">
+                  <code>docker compose stop sample-service</code>
+                  <button type="button" class="btn btn-ghost copy-btn" data-copy="docker compose stop sample-service">Copy</button>
+                </div>
+              </div>
+              <div class="command-item">
+                <span>Stop containers while keeping SQLite data volume</span>
+                <div class="cmd-row">
+                  <code>docker compose down</code>
+                  <button type="button" class="btn btn-ghost copy-btn" data-copy="docker compose down">Copy</button>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>DevOpsDock &mdash; Docker-Based Application Deployment &amp; Monitoring Platform</span>
+      <span class="footer-links">
+        <a href="/health" target="_blank" rel="noopener noreferrer">/health</a>
+        <a href="/api/status" target="_blank" rel="noopener noreferrer">/api/status</a>
+        <a href="/api/services" target="_blank" rel="noopener noreferrer">/api/services</a>
+        <a href="/docs" target="_blank" rel="noopener noreferrer">/docs</a>
+      </span>
+    </footer>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

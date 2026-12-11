@@ -1,0 +1,82 @@
+name: DevOpsDock CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Run Automated Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run pytest test suite
+        run: pytest -v
+
+  docker-build:
+    name: Build & Smoke-Test Multi-Container Stack
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
+
+      - name: Build and launch Compose stack
+        run: docker compose up -d --build
+
+      - name: Run multi-service HTTP smoke test
+        run: |
+          python -c "
+          import json, time, urllib.request
+          opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+          for attempt in range(25):
+              try:
+                  with opener.open('http://127.0.0.1:8001/health', timeout=2) as r:
+                      assert r.status == 200
+                  with opener.open('http://127.0.0.1:8000/health', timeout=2) as r:
+                      assert r.status == 200
+                      assert json.loads(r.read().decode())['status'] == 'healthy'
+                  with opener.open('http://127.0.0.1:8000/api/status', timeout=4) as r:
+                      assert r.status == 200
+                      status_data = json.loads(r.read().decode())
+                      assert len(status_data['services']) >= 2
+                  with opener.open('http://127.0.0.1:8000/', timeout=2) as r:
+                      assert r.status == 200
+                  print('Multi-container smoke test passed!')
+                  break
+              except Exception as exc:
+                  if attempt == 24:
+                      raise SystemExit(f'Smoke test failed: {exc}')
+                  time.sleep(1)
+          "
+
+      - name: Tear down Compose stack
+        if: always()
+        run: docker compose down -v

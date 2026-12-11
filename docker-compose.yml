@@ -1,0 +1,60 @@
+services:
+  sample-service:
+    build:
+      context: .
+      dockerfile: sample_service/Dockerfile
+    image: devopsdock-sample:1.0.0
+    container_name: devopsdock-sample-api
+    ports:
+      - "8001:8001"
+    restart: unless-stopped
+    networks:
+      - devopsdock-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; r = urllib.request.build_opener(urllib.request.ProxyHandler({})).open('http://127.0.0.1:8001/health', timeout=3); sys.exit(0 if r.status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  devopsdock:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: devopsdock:2.0.0
+    container_name: devopsdock-app
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    environment:
+      APP_NAME: DevOpsDock
+      APP_VERSION: 2.0.0
+      APP_TAGLINE: Build. Containerize. Deploy. Monitor.
+      APP_ENV: docker
+      APP_PORT: 8000
+      CONTAINERIZED: "true"
+      DB_PATH: /app/data/devopsdock.db
+      SAMPLE_SERVICE_URL: http://sample-service:8001/health
+      HISTORY_LIMIT: 30
+      LATENCY_WARN_MS: 250
+      PROBE_TIMEOUT_SEC: 3.0
+    volumes:
+      - devopsdock_data:/app/data
+    depends_on:
+      sample-service:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - devopsdock-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; r = urllib.request.build_opener(urllib.request.ProxyHandler({})).open('http://127.0.0.1:8000/health', timeout=3); sys.exit(0 if r.status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  devopsdock_data:
+
+networks:
+  devopsdock-net:
+    driver: bridge
